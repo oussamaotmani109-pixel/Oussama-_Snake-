@@ -1,0 +1,460 @@
+Enter<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Oussama Snake ✨</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+    overflow:hidden;
+    background:linear-gradient(180deg,#70c5ce 0%,#cfefff 100%);
+    font-family:Arial, sans-serif;
+    user-select:none;
+    height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+#gameContainer{
+    position:relative;
+    width:95vw;
+    max-width:400px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+}
+#ui{
+    width:100%;
+    display:none;
+    justify-content:space-between;
+    padding:0 10px;
+    font-size:18px;
+    font-weight:bold;
+    color:white;
+    text-shadow:2px 2px 4px black;
+}
+canvas{
+    background:#1a4d1a;
+    border:6px solid #5a3a1a;
+    border-radius:12px;
+    display:none;
+    box-shadow:0 8px 20px rgba(0,0,0,0.4);
+}
+#startScreen{
+    position:absolute;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background:rgba(0,0,0,0.85);
+    backdrop-filter:blur(5px);
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    z-index:20;
+    border-radius:12px;
+}
+#startScreen h1{
+    color:#00ff66;
+    font-size:42px;
+    text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 0 15px #00ff66, 0 0 30px #00ff66, 0 0 45px #00ff66;
+    margin-bottom:30px;
+    animation:pulse 2s infinite;
+}
+@keyframes pulse{
+    0%,100%{transform:scale(1)}
+    50%{transform:scale(1.05)}
+}
+#playBtn{
+    padding:18px 55px;
+    font-size:28px;
+    font-weight:bold;
+    background:linear-gradient(180deg,#00cc00,#008800);
+    color:white;
+    border:none;
+    border-radius:20px;
+    cursor:pointer;
+    box-shadow:0 6px #005500, 0 0 25px rgba(0,255,0,0.6);
+    transition:0.1s;
+}
+#playBtn:active{
+    transform:translateY(3px);
+    box-shadow:0 3px #005500;
+}
+.controls{
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    gap:6px;
+    width:100%;
+}
+.row{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+.controls button{
+    width:95px;
+    height:70px;
+    margin:4px;
+    font-size:24px;
+    border:none;
+    border-radius:16px;
+    background:linear-gradient(180deg,#4A90E2,#357ABD);
+    color:white;
+    box-shadow:0 5px #1f4f80;
+    font-weight:bold;
+    transition:0.1s;
+}
+.controls button:active{
+    transform:translateY(3px);
+    box-shadow:0 2px #1f4f80;
+}
+.controls button[onclick="changeDir('left')"],
+.controls button[onclick="changeDir('right')"]{
+    height:85px;
+    width:100px;
+}
+#pauseBtn{
+    background:linear-gradient(180deg,#ff3333,#b30000);
+    box-shadow:0 5px #660000;
+}
+#pauseBtn:active{
+    box-shadow:0 2px #660000;
+}
+#restartBtn{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    padding:16px 40px;
+    font-size:24px;
+    font-weight:bold;
+    background:linear-gradient(180deg,#ff3333,#b30000);
+    color:white;
+    border:none;
+    border-radius:18px;
+    display:none;
+    cursor:pointer;
+    box-shadow:0 8px #660000;
+    z-index:10;
+}
+#restartBtn:active{
+    transform:translate(-50%,-50%) translateY(3px);
+    box-shadow:0 5px #660000;
+}
+</style>
+</head>
+<body>
+<div id="gameContainer">
+    <div id="startScreen">
+        <h1>🐍 Oussama Snake</h1>
+        <button id="playBtn" onclick="startGame()">▶ PLAY</button>
+    </div>
+
+    <div id="ui">
+        <span id="scoreText">Score: 0</span>
+        <span id="highText">High: 0</span>
+    </div>
+
+    <canvas id="game"></canvas>
+
+    <button id="restartBtn" onclick="restartGame()">🔄 RESTART</button>
+
+    <div class="controls">
+        <div class="row">
+            <button onclick="changeDir('up')">▲</button>
+        </div>
+        <div class="row">
+            <button onclick="changeDir('left')">◄</button>
+            <button id="pauseBtn" onclick="togglePause()">⏸</button>
+            <button onclick="changeDir('right')">►</button>
+        </div>
+        <div class="row">
+            <button onclick="changeDir('down')">▼</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const STEP = 20;
+let WIDTH, HEIGHT, WALL = 20;
+let snake, direction, food, score, highScore = 0, gameOver, paused, gameStarted = false, level = 1, speed = 120;
+
+if(localStorage.getItem("ousSnakeHigh")){
+    highScore = parseInt(localStorage.getItem("ousSnakeHigh"));
+    document.getElementById("highText").innerText = "High: " + highScore;
+}
+
+function resizeCanvas(){
+    const maxWidth = Math.min(window.innerWidth * 0.95, 400);
+    WIDTH = Math.floor((maxWidth - WALL*2) / STEP) * STEP;
+    HEIGHT = Math.floor((window.innerHeight * 0.55) / STEP) * STEP;
+    canvas.width = WIDTH + WALL*2;
+    canvas.height = HEIGHT + WALL*2;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function startGame(){
+    document.getElementById("startScreen").style.display = "none";
+    document.getElementById("ui").style.display = "flex";
+    document.getElementById("game").style.display = "block";
+    document.querySelector(".controls").style.display = "flex";
+    gameStarted = true;
+    init();
+}
+
+function init(){
+    snake = [
+        {x:WALL+60, y:WALL+HEIGHT/2},
+        {x:WALL+40, y:WALL+HEIGHT/2},
+        {x:WALL+20, y:WALL+HEIGHT/2}
+    ];
+    direction = "right";
+    food = {};
+    score = 0;
+    level = 1;
+    speed = 120;
+    gameOver = false;
+    paused = false;
+    document.getElementById("restartBtn").style.display="none";
+    document.getElementById("pauseBtn").innerText="⏸";
+    document.getElementById("scoreText").innerText="Score: 0";
+    createFood();
+    move();
+}
+
+function createFood(){
+    while(true){
+        let x = Math.floor(Math.random() * (WIDTH/STEP)) * STEP + WALL;
+        let y = Math.floor(Math.random() * (HEIGHT/STEP)) * STEP + WALL;
+        if(!snake.some(s=>s.x===x && s.y===y)){
+            food = {x,y};
+            break;
+        }
+    }
+}
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // جدران
+    ctx.fillStyle="#3b2412";
+    ctx.fillRect(0,0,canvas.width,WALL);
+    ctx.fillRect(0,canvas.height-WALL,canvas.width,WALL);
+    ctx.fillRect(0,0,WALL,canvas.height);
+    ctx.fillRect(canvas.width-WALL,0,WALL,canvas.height);
+
+    // شبكة خفيفة
+    ctx.strokeStyle="#0d260d";
+    ctx.lineWidth=1;
+    for(let i=WALL; i<canvas.width-WALL; i+=STEP){
+        ctx.beginPath();
+        ctx.moveTo(i,WALL);
+        ctx.lineTo(i,canvas.height-WALL);
+        ctx.stroke();
+    }
+    for(let i=WALL; i<canvas.height-WALL; i+=STEP){
+        ctx.beginPath();
+        ctx.moveTo(WALL,i);
+        ctx.lineTo(canvas.width-WALL,i);
+        ctx.stroke();
+    }
+
+    // تفاحة واقعية 3D
+    let fx = food.x + STEP/2;
+    let fy = food.y + STEP/2;
+    let r = STEP/2 - 1;
+
+    // ظل التفاحة
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.beginPath();
+    ctx.ellipse(fx+2, fy+4, r-2, r/2, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    // تدرج التفاحة
+    let gradient = ctx.createRadialGradient(fx-3, fy-3, 2, fx, fy, r);
+    gradient.addColorStop(0, "#FF6666");
+    gradient.addColorStop(0.3, "#FF0000");
+    gradient.addColorStop(1, "#990000");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(fx, fy, r, 0, Math.PI*2);
+    ctx.fill();
+
+    // لمعة التفاحة
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.beginPath();
+    ctx.arc(fx-4, fy-4, r/3, 0, Math.PI*2);
+    ctx.fill();
+
+    // العود
+    ctx.fillStyle = "#5C3317";
+    ctx.fillRect(fx-1, fy-r-5, 2, 6);
+
+    // الورقة
+    ctx.fillStyle = "#00AA00";
+    ctx.beginPath();
+    ctx.ellipse(fx+4, fy-r-2, 5, 3, Math.PI/4, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = "#006600";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // دودة دوائر - كل قطعة دائرة لحالها
+    snake.forEach((s,i)=>{
+        let cx = s.x + STEP/2;
+        let cy = s.y + STEP/2;
+
+        // ظل
+        ctx.fillStyle = "#001a00";
+        ctx.beginPath();
+        ctx.arc(cx+2, cy+2, STEP/2-1, 0, Math.PI*2);
+        ctx.fill();
+
+        if(i === 0){
+            // الرأس أكبر شوي
+            ctx.fillStyle = "#00DD00";
+            ctx.beginPath();
+            ctx.arc(cx, cy, STEP/2+1, 0, Math.PI*2);
+            ctx.fill();
+
+            // لمعة الرأس
+            ctx.fillStyle = "#66FF66";
+            ctx.beginPath();
+            ctx.arc(cx-3, cy-3, STEP/4, 0, Math.PI*2);
+            ctx.fill();
+
+            // عيون تتحرك
+            ctx.fillStyle="white";
+            let ex = cx, ey = cy;
+            if(direction==="right") ex += 4;
+            if(direction==="left") ex -= 4;
+            if(direction==="up") ey -= 4;
+            if(direction==="down") ey += 4;
+
+            ctx.beginPath();
+            ctx.arc(ex-4,ey-3,3.5,0,Math.PI*2);
+            ctx.arc(ex+4,ey-3,3.5,0,Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle="black";
+            ctx.beginPath();
+            ctx.arc(ex-4,ey-3,1.5,0,Math.PI*2);
+            ctx.arc(ex+4,ey-3,1.5,0,Math.PI*2);
+            ctx.fill();
+        } else {
+            // جسم متدرج
+            let green = Math.max(100, 200 - i * 3);
+            ctx.fillStyle = `rgb(0,${green},0)`;
+            ctx.beginPath();
+            ctx.arc(cx, cy, STEP/2-1, 0, Math.PI*2);
+            ctx.fill();
+
+            // حدود القطعة
+            ctx.strokeStyle = "#004400";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, STEP/2-1, 0, Math.PI*2);
+            ctx.stroke();
+
+            // لمعة صغيرة
+            ctx.fillStyle = "#33FF33";
+            ctx.beginPath();
+            ctx.arc(cx-3, cy-3, 3, 0, Math.PI*2);
+            ctx.fill();
+        }
+    });
+}
+
+function move(){
+    if(!gameStarted || gameOver) return;
+    if(paused){
+        setTimeout(move,speed);
+        return;
+    }
+
+    let head = {...snake[0]};
+    if(direction==="right") head.x += STEP;
+    if(direction==="left") head.x -= STEP;
+    if(direction==="up") head.y -= STEP;
+    if(direction==="down") head.y += STEP;
+
+    if(head.x<WALL || head.y<WALL || head.x>=canvas.width-WALL || head.y>=canvas.height-WALL){
+        endGame();
+        return;
+    }
+    if(snake.some(s=>s.x===head.x && s.y===head.y)){
+        endGame();
+        return;
+    }
+
+    snake.unshift(head);
+
+    if(head.x===food.x && head.y===food.y){
+        score += 10;
+        if(score > highScore){
+            highScore = score;
+            localStorage.setItem("ousSnakeHigh", highScore);
+            document.getElementById("highText").innerText = "High: " + highScore;
+        }
+        if(score % 50 === 0){
+            level++;
+            speed = Math.max(60, speed - 3);
+        }
+        createFood();
+    }else{
+        snake.pop();
+    }
+
+    document.getElementById("scoreText").innerText="Score: "+score+" | Lv:"+level;
+    draw();
+    setTimeout(move,speed);
+}
+
+function changeDir(dir){
+    if(!gameStarted || gameOver) return;
+    if(dir==="up" && direction!=="down") direction="up";
+    if(dir==="down" && direction!=="up") direction="down";
+    if(dir==="left" && direction!=="right") direction="left";
+    if(dir==="right" && direction!=="left") direction="right";
+}
+
+function togglePause(){
+    if(!gameStarted || gameOver) return;
+    paused =!paused;
+    document.getElementById("pauseBtn").innerText = paused? "▶" : "⏸";
+}
+
+function endGame(){
+    gameOver = true;
+    document.getElementById("restartBtn").style.display="block";
+    ctx.fillStyle="rgba(0,0,0,0.7)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle="white";
+    ctx.font="bold 36px Arial";
+    ctx.textAlign="center";
+    ctx.fillText("GAME OVER",canvas.width/2,canvas.height/2-20);
+    ctx.font="22px Arial";
+    ctx.fillText("Score: "+score,canvas.width/2,canvas.height/2+20);
+}
+
+function restartGame(){
+    init();
+}
+
+document.addEventListener("keydown", e=>{
+    if(e.key==="ArrowUp"||e.key==="w") changeDir("up");
+    if(e.key==="ArrowDown"||e.key==="s") changeDir("down");
+    if(e.key==="ArrowLeft"||e.key==="a") changeDir("left");
+    if(e.key==="ArrowRight"||e.key==="d") changeDir("right");
+    if(e.key===" ") togglePause();
+});
+</script>
+</body>
+  </html>
